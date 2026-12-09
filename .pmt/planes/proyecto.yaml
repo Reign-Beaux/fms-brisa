@@ -1,0 +1,84 @@
+project:
+  name: FMS
+  description: >-
+    Backend en Go de FMS (finanzas personales): autenticación con JWT (access_token y
+    refresh_token guardado en base) con sesiones en varios dispositivos, y cuentas de
+    ahorro de los usuarios en bancos con sus movimientos. Arquitectura de referencia:
+    backend/.docs/arquitectura.md (la de DBP), adaptada a FMS. Modelo de datos en dbp,
+    proyecto FMS.
+  stages:
+    - name: Configuración del backend
+      description: >-
+        Inicializar backend/ con la arquitectura de backend/.docs/arquitectura.md, solo la
+        parte que aplica a FMS: Go con net/http (sin framework), slices verticales por
+        feature, CQRS ligero, kernel con errores tipados, sqlc + pgx, migraciones goose
+        embebidas, configuración con viper y log con slog. No incluye MCP, WebSockets,
+        frontend embebido ni motores SQL. No incluye tablas de negocio ni features: solo
+        el esqueleto y el wiring, listo para que la siguiente etapa agregue auth.
+      tasks:
+        - title: Módulo Go y estructura de carpetas
+          description: >-
+            Backend. Crear backend/go.mod (módulo `fms`, Go 1.27) y las carpetas:
+            cmd/fms-server, internal/app, internal/platform/{config,postgres,rest,health},
+            internal/kernel, internal/features, internal/store/{queries,sqlcgen},
+            api/features. Agregar backend/.gitignore que excluya config/config.dev.yaml y
+            bin/. Verificable: `go build ./...` y `go vet ./...` pasan.
+        - title: Configuración por capas con viper
+          description: >-
+            Backend. internal/platform/config con una estructura por sección en
+            options/*_settings.go: server (port), database (dsn), log (level). La carga
+            config/source/viper.go lee config/config.<ENV>.yaml (ENV por variable APP_ENV,
+            por defecto dev) y permite sobrescribir con variables de entorno. Crear
+            config/config.example.yaml versionado con todas las claves y valores de
+            ejemplo, y config/config.dev.yaml (fuera de git) con el puerto del backend y la
+            cadena de la base que indica .pmt/entorno.md. Validar al cargar: puerto y dsn
+            obligatorios, error claro si faltan. Verificable: pruebas unitarias de la carga
+            (archivo, sobrescritura por entorno y error por clave faltante).
+        - title: Errores tipados del kernel
+          description: >-
+            Backend. internal/kernel/errors.go con `kernel.Error{Kind, Message, Details}` y
+            constructores Invalid, NotFound, Conflict, Forbidden, Unauthorized. En
+            internal/platform/rest, `WriteError(w, err)` los traduce a HTTP (400, 404, 409,
+            403, 401; cualquier otro error = 500 sin filtrar el mensaje interno) con JSON
+            uniforme `{"error":{"code":string,"message":string,"details":object|null}}`.
+            También `WriteJSON(w, status, v)`. Verificable: pruebas unitarias de cada Kind
+            y del caso 500.
+        - title: Pool de PostgreSQL y migraciones goose
+          description: >-
+            Backend. internal/platform/postgres abre un pool pgx/v5 con el dsn de la
+            configuración y aplica al arrancar las migraciones embebidas (embed.FS) de
+            internal/platform/postgres/migrations con goose v3. Incluir solo una migración
+            inicial 00001 sin tablas de negocio (p. ej. CREATE EXTENSION IF NOT EXISTS
+            pgcrypto) para probar el mecanismo. Verificable: prueba de integración con la
+            base de .pmt/entorno.md que abre el pool, aplica migraciones y comprueba la
+            versión en goose_db_version.
+        - title: sqlc configurado
+          description: >-
+            Backend. backend/sqlc.yaml (motor postgresql, sql_package pgx/v5) que genera
+            desde internal/store/queries/*.sql y las migraciones como esquema hacia
+            internal/store/sqlcgen. Una consulta de ejemplo `-- name: Ping :one SELECT 1;`
+            para que haya código generado, usado por el readiness. sqlc como herramienta en
+            go.mod (directiva tool). Verificable: `go tool sqlc generate` no deja cambios
+            sin versionar y compila.
+        - title: Servidor HTTP, health y apagado ordenado
+          description: >-
+            Backend. internal/app/app.go como composition root: `app.Run(ctx, cfg)` crea el
+            pool, aplica migraciones, arma un http.ServeMux, registra las features y sirve
+            en el puerto de la configuración. Interfaz `Feature` con
+            `Register(*http.ServeMux)`; de momento solo health. Middleware rest.Logging:
+            log JSON con slog (método, ruta, status, duración). internal/platform/health:
+            GET /healthz responde 200 {"status":"ok"} sin tocar la base; GET /readyz
+            responde 200 {"status":"ready"} si el Ping de sqlc funciona y 503
+            {"status":"not_ready"} si no. cmd/fms-server/main.go carga la configuración y
+            llama a app.Run con signal.NotifyContext (SIGINT, SIGTERM) y apagado ordenado
+            con timeout. Verificable: el binario arranca con config.dev.yaml, /healthz y
+            /readyz responden 200, y se detiene limpio con Ctrl+C.
+        - title: Contrato OpenAPI y pruebas de integración
+          description: >-
+            Backend. api/features/health.openapi.yaml con /healthz y /readyz y sus
+            respuestas. internal/app/openapi_test.go lee los *.openapi.yaml (gopkg.in/yaml.v3)
+            y falla si una ruta registrada en el mux no está en un contrato o al revés.
+            Prueba de integración en internal/app que levanta la app con httptest contra la
+            base de .pmt/entorno.md y llama a /healthz y /readyz. Estas son las
+            herramientas de prueba que usará el resto del proyecto. Verificable: `go test
+            ./...` pasa.

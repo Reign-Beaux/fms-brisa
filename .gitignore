@@ -1,0 +1,6 @@
+# Datos personales de referencia: no se versionan
+ASSET.xlsx
+
+# Configuración local de pmt (lleva la cadena de la base y archivos de MCP); solo se versionan los planes
+.pmt/*
+!.pmt/planes/

@@ -1,0 +1,6 @@
+server:
+  port: 8091 # override: SERVER_PORT
+database:
+  dsn: changeme # override: DATABASE_DSN
+log:
+  level: info # override: LOG_LEVEL

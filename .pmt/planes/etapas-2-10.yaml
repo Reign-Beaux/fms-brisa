@@ -1,0 +1,594 @@
+stages:
+  - name: Configuración del frontend
+    description: >-
+      Dejar frontend/ (proyecto Vite recién creado, solo con lo de plantilla) listo para
+      construir las pantallas: dependencias permitidas, estructura de frontend/.docs/ARCHITECTURE.md
+      (app, core, domains, widgets, shared, test), estilos SCSS globales, proxy a /api,
+      cliente HTTP, router con layout, componentes base propios y herramientas de prueba.
+      Sin pantallas de negocio.
+    tasks:
+      - title: Dependencias, scripts y limpieza de la plantilla
+        description: >-
+          Frontend. En frontend/ instalar con pnpm, en su última versión estable y
+          compatible: axios, @tanstack/react-query, zustand, react-router-dom,
+          react-hook-form, zod, @hookform/resolvers, recharts y sass; de desarrollo vitest,
+          jsdom, @testing-library/react, @testing-library/user-event,
+          @testing-library/jest-dom y @playwright/test. Ninguna librería de UI ni de estilos
+          (nada de Radix, Sonner, clsx, Tailwind, Bootstrap). Quitar el contenido de demo de
+          la plantilla (App.css, index.css, src/assets/hero.png, react.svg, vite.svg y el
+          contenido de App.tsx). Scripts en package.json: dev, build, lint (oxlint),
+          test (vitest run), test:watch y test:e2e (playwright test). Configurar vitest en
+          vite.config.ts con entorno jsdom y un setup en src/test/setup.ts que cargue
+          jest-dom. Verificable: pnpm build, pnpm lint y pnpm test (con una prueba mínima)
+          pasan.
+      - title: Estructura de carpetas y estilos globales SCSS
+        description: >-
+          Frontend. Crear src/app, src/core, src/domains, src/widgets, src/shared
+          (components/ui, hooks, types, utils) y src/test, según frontend/.docs/ARCHITECTURE.md,
+          pero con SCSS en lugar de CSS: src/app/styles/_tokens.scss (colores, espaciados,
+          radios, tipografía, sombras, z-index como CSS custom properties), _reset.scss,
+          _breakpoints.scss (mixins para móvil, tablet y escritorio) y global.scss que los
+          importa; main.tsx carga global.scss. Los componentes usan *.module.scss con clases
+          camelCase y consumen los tokens con var(--...). Colores para ingreso (verde) y
+          egreso (rojo) como tokens. Verificable: pnpm build pasa y la app muestra una página
+          en blanco con la tipografía y el fondo de los tokens.
+      - title: Proxy de desarrollo y cliente HTTP
+        description: >-
+          Frontend. vite.config.ts: server.port 5175 (strictPort) y proxy de /api a
+          http://localhost:8091 (puerto del backend). src/core/http/client.ts: instancia de
+          axios con baseURL "/api", withCredentials true y timeout de 15 s. Un interceptor
+          normaliza los errores a la clase ApiError de src/core/errors/ApiError.ts con
+          { status: number; code: string; message: string; details: Record<string, unknown> | null }
+          a partir del cuerpo de error del backend
+          {"error":{"code":string,"message":string,"details":object|null}}; sin respuesta
+          (red caída o timeout) da code "network" y un mensaje en español. Si la respuesta es
+          401, el interceptor llama a un callback registrable (onUnauthorized) que el router
+          usará para mandar a /login. Verificable: pruebas unitarias del interceptor (error del
+          backend, error de red y 401).
+      - title: Router, providers y layout
+        description: >-
+          Frontend. src/app: QueryClientProvider (TanStack Query) y RouterProvider
+          (react-router-dom) con estas rutas, de momento con una página placeholder cada una:
+          /login, / (redirige a /rayado), /rayado, /cuentas, /cuentas/:id, /tdc, /tdc/:id,
+          /catalogos/bancos, /catalogos/servicios, /catalogos/tipos-de-movimiento y
+          /conciliacion. Layout (fuera de /login) con menú: Rayado, Cuentas, TDC, Catálogos
+          (Bancos, Servicios, Tipos de movimiento) y Conciliación, y un espacio en la cabecera
+          para el usuario actual. Apto para escritorio y responsive: en móvil el menú se
+          colapsa en un botón. Cada página va envuelta en un Error Boundary propio que muestra
+          un mensaje en español y un botón para reintentar. Verificable: pruebas de que cada
+          ruta muestra su placeholder, de la redirección de / y del Error Boundary.
+      - title: Componentes base y utilidades
+        description: >-
+          Frontend. Componentes propios en src/shared/components/ui, cada uno con su
+          *.module.scss y su prueba: Button (variantes primary, secondary, danger; estado
+          disabled y loading), Input, Select, Textarea, FormField (etiqueta y mensaje de
+          error), Dialog (modal accesible, cierra con Esc), ConfirmDialog, Table (responsive:
+          en móvil se ve como tarjetas), MonthPicker (elige "YYYY-MM", con mes anterior y
+          siguiente), Toast propio (proveedor y hook useToast para avisos de éxito y error) y
+          Spinner. Utilidades en src/shared/utils con pruebas: formatMoney(amount: string)
+          que muestra "$-2,300.00" en es-MX (los montos llegan como texto decimal con signo),
+          formatDate("YYYY-MM-DD") en es-MX, currentMonth() en zona America/Mexico_City y
+          today() ("YYYY-MM-DD") en esa zona. Verificable: pnpm test pasa.
+      - title: Configuración de Playwright
+        description: >-
+          Frontend. playwright.config.ts con baseURL http://localhost:5175, carpeta e2e/ y
+          una prueba de humo que abre /login y ve la página. Las pruebas E2E de negocio las
+          agrega QA. Verificable: con el frontend levantado, pnpm test:e2e pasa.
+
+  - name: Base de datos y usuarios
+    description: >-
+      Crear en la base todo el modelo de dbp (proyecto FMS), la carga inicial (Saul, Brenda,
+      la Caja física y los dos tipos de pago a TDC), el usuario actual por cookie (sin auth)
+      y la pantalla del combo de usuarios.
+    tasks:
+      - title: Migración del modelo de datos
+        description: |-
+          Backend. Migración goose internal/platform/postgres/migrations/00002_modelo.sql con este SQL en Up (copiado del modelo de dbp, proyecto FMS, versión 76) y en Down el DROP TABLE de las 9 tablas en orden inverso (credit_card_movements, account_movements, credit_cards, balance_checks, accounts, users, services, movement_types, banks). Los id se generan en el backend (uuid), no hay default en la base. Verificable: la migración sube y baja en una base limpia y `go tool sqlc generate` compila.
+
+          CREATE TABLE banks (id uuid NOT NULL, name text NOT NULL, CONSTRAINT pk_banks PRIMARY KEY (id), CONSTRAINT uq_banks_name UNIQUE (name));
+          CREATE TABLE movement_types (id uuid NOT NULL, name text NOT NULL, applies_to text NOT NULL, direction text NOT NULL, is_credit_card_payment boolean NOT NULL DEFAULT false, CONSTRAINT pk_movement_types PRIMARY KEY (id), CONSTRAINT uq_movement_types_name UNIQUE (name), CONSTRAINT ck_movement_types_applies_to CHECK (applies_to IN ('account', 'credit_card')), CONSTRAINT ck_movement_types_direction CHECK (direction IN ('income', 'expense')), CONSTRAINT ck_movement_types_credit_card_payment_direction CHECK (NOT is_credit_card_payment OR (applies_to = 'account' AND direction = 'expense') OR (applies_to = 'credit_card' AND direction = 'income')));
+          CREATE TABLE services (id uuid NOT NULL, name text NOT NULL, CONSTRAINT pk_services PRIMARY KEY (id), CONSTRAINT uq_services_name UNIQUE (name));
+          CREATE TABLE users (id uuid NOT NULL, name text NOT NULL, lastname text NOT NULL, CONSTRAINT pk_users PRIMARY KEY (id));
+          CREATE TABLE accounts (id uuid NOT NULL, account_type text NOT NULL, user_id uuid, bank_id uuid, account_number text, CONSTRAINT pk_accounts PRIMARY KEY (id), CONSTRAINT ck_accounts_account_type CHECK (account_type IN ('bank', 'cash')), CONSTRAINT ck_accounts_type_fields CHECK ((account_type = 'bank' AND user_id IS NOT NULL AND bank_id IS NOT NULL AND account_number IS NOT NULL) OR (account_type = 'cash' AND user_id IS NULL AND bank_id IS NULL AND account_number IS NULL)), CONSTRAINT fk_accounts_banks FOREIGN KEY (bank_id) REFERENCES banks (id), CONSTRAINT fk_accounts_users FOREIGN KEY (user_id) REFERENCES users (id));
+          CREATE TABLE balance_checks (id uuid NOT NULL, account_id uuid NOT NULL, amount numeric(14,2) NOT NULL, checked_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL, CONSTRAINT pk_balance_checks PRIMARY KEY (id), CONSTRAINT fk_balance_checks_accounts FOREIGN KEY (account_id) REFERENCES accounts (id), CONSTRAINT fk_balance_checks_users FOREIGN KEY (created_by) REFERENCES users (id));
+          CREATE TABLE credit_cards (id uuid NOT NULL, user_id uuid NOT NULL, bank_id uuid NOT NULL, name text NOT NULL, CONSTRAINT pk_credit_cards PRIMARY KEY (id), CONSTRAINT fk_credit_cards_banks FOREIGN KEY (bank_id) REFERENCES banks (id), CONSTRAINT fk_credit_cards_users FOREIGN KEY (user_id) REFERENCES users (id));
+          CREATE TABLE account_movements (id uuid NOT NULL, account_id uuid NOT NULL, amount numeric(14,2) NOT NULL, occurred_at date NOT NULL, movement_type_id uuid, service_id uuid, description text, created_by uuid NOT NULL, credit_card_id uuid, CONSTRAINT pk_account_movements PRIMARY KEY (id), CONSTRAINT ck_account_movements_amount CHECK (amount <> 0), CONSTRAINT ck_account_movements_type_or_description CHECK (movement_type_id IS NOT NULL OR description IS NOT NULL), CONSTRAINT fk_account_movements_accounts FOREIGN KEY (account_id) REFERENCES accounts (id), CONSTRAINT fk_account_movements_credit_cards FOREIGN KEY (credit_card_id) REFERENCES credit_cards (id), CONSTRAINT fk_account_movements_movement_types FOREIGN KEY (movement_type_id) REFERENCES movement_types (id), CONSTRAINT fk_account_movements_services FOREIGN KEY (service_id) REFERENCES services (id), CONSTRAINT fk_account_movements_users FOREIGN KEY (created_by) REFERENCES users (id));
+          CREATE TABLE credit_card_movements (id uuid NOT NULL, credit_card_id uuid NOT NULL, amount numeric(14,2) NOT NULL, occurred_at date NOT NULL, movement_type_id uuid NOT NULL, service_id uuid, description text, created_by uuid NOT NULL, account_movement_id uuid, CONSTRAINT pk_credit_card_movements PRIMARY KEY (id), CONSTRAINT uq_credit_card_movements_account_movement_id UNIQUE (account_movement_id), CONSTRAINT ck_credit_card_movements_amount CHECK (amount <> 0), CONSTRAINT fk_credit_card_movements_account_movements FOREIGN KEY (account_movement_id) REFERENCES account_movements (id) ON DELETE CASCADE, CONSTRAINT fk_credit_card_movements_credit_cards FOREIGN KEY (credit_card_id) REFERENCES credit_cards (id), CONSTRAINT fk_credit_card_movements_movement_types FOREIGN KEY (movement_type_id) REFERENCES movement_types (id), CONSTRAINT fk_credit_card_movements_services FOREIGN KEY (service_id) REFERENCES services (id), CONSTRAINT fk_credit_card_movements_users FOREIGN KEY (created_by) REFERENCES users (id));
+          CREATE UNIQUE INDEX ix_uq_movement_types_credit_card_payment ON movement_types (applies_to) WHERE is_credit_card_payment;
+          CREATE UNIQUE INDEX ix_uq_accounts_cash ON accounts (account_type) WHERE account_type = 'cash';
+          CREATE INDEX ix_accounts_bank_id ON accounts (bank_id);
+          CREATE INDEX ix_accounts_user_id ON accounts (user_id);
+          CREATE INDEX ix_balance_checks_account_id ON balance_checks (account_id);
+          CREATE INDEX ix_balance_checks_created_by ON balance_checks (created_by);
+          CREATE INDEX ix_credit_cards_bank_id ON credit_cards (bank_id);
+          CREATE INDEX ix_credit_cards_user_id ON credit_cards (user_id);
+          CREATE INDEX ix_account_movements_account_id ON account_movements (account_id);
+          CREATE INDEX ix_account_movements_created_by ON account_movements (created_by);
+          CREATE INDEX ix_account_movements_credit_card_id ON account_movements (credit_card_id);
+          CREATE INDEX ix_account_movements_movement_type_id ON account_movements (movement_type_id);
+          CREATE INDEX ix_account_movements_occurred_at ON account_movements (occurred_at);
+          CREATE INDEX ix_account_movements_service_id ON account_movements (service_id);
+          CREATE INDEX ix_credit_card_movements_created_by ON credit_card_movements (created_by);
+          CREATE INDEX ix_credit_card_movements_credit_card_id ON credit_card_movements (credit_card_id);
+          CREATE INDEX ix_credit_card_movements_movement_type_id ON credit_card_movements (movement_type_id);
+          CREATE INDEX ix_credit_card_movements_occurred_at ON credit_card_movements (occurred_at);
+          CREATE INDEX ix_credit_card_movements_service_id ON credit_card_movements (service_id);
+      - title: Migración de la carga inicial
+        description: >-
+          Backend. Migración goose 00003_carga_inicial.sql (después de 00002) que inserta, con
+          gen_random_uuid() (pgcrypto ya está en 00001): los usuarios Saul (lastname
+          "__APELLIDO_SAUL__") y Brenda (lastname "__APELLIDO_BRENDA__"); la Caja física en
+          accounts (account_type 'cash', user_id, bank_id y account_number nulos); y los dos
+          tipos de pago a TDC en movement_types: "Egreso por Pago a TDC" (applies_to
+          'account', direction 'expense', is_credit_card_payment true) y "Pago a TDC"
+          (applies_to 'credit_card', direction 'income', is_credit_card_payment true). No se
+          cargan bancos, servicios ni otros tipos: los captura el usuario. Down borra esas
+          filas. Verificable: prueba de integración que tras migrar encuentra los 2 usuarios,
+          una sola cuenta cash y los 2 tipos marcados.
+      - title: Usuarios y sesión por cookie
+        description: >-
+          Backend. Feature internal/features/users (slices verticales, CQRS ligero, sqlc) con
+          sus rutas y contrato api/features/users.openapi.yaml (lo valida openapi_test.go).
+          Tipo User = {"id": uuid, "name": string, "lastname": string}.
+          GET /api/users → 200 {"items": User[]} ordenados por name.
+          POST /api/session con {"user_id": uuid} → valida que exista (si no, 404 not_found;
+          sin user_id o mal formado, 400 invalid) y responde 200 User con la cookie
+          fms_user=<user_id> (HttpOnly, SameSite=Lax, Path=/, Max-Age 1 año, Secure según la
+          clave nueva de configuración auth.cookie_secure: false en dev y true en prod;
+          agregarla a options, a config.example.yaml, config.dev.yaml y config.prod.yaml).
+          GET /api/session → 200 User del usuario de la cookie, o 401 unauthorized si no hay
+          cookie o el usuario no existe. DELETE /api/session → 204 y borra la cookie
+          (Max-Age 0). No hay contraseñas, JWT ni sesiones en base. Verificable: pruebas de
+          integración de las 4 rutas, incluida la cookie.
+      - title: Middleware de usuario actual
+        description: >-
+          Backend. Middleware en internal/platform/rest que envuelve todas las rutas bajo
+          /api excepto GET /api/users, POST /api/session, GET /api/session y DELETE
+          /api/session: lee la cookie fms_user, valida que el usuario exista y lo deja en el
+          contexto como kernel.Actor{UserID uuid} (helper kernel.ActorFrom(ctx)); si falta o
+          no existe responde 401 {"error":{"code":"unauthorized","message":"Selecciona un
+          usuario","details":null}}. /healthz y /readyz quedan fuera. Todas las features
+          siguientes toman created_by y el dueño de cuentas y TDC de kernel.ActorFrom(ctx).
+          Verificable: pruebas con una ruta de prueba protegida (sin cookie, cookie con
+          usuario inexistente y cookie válida).
+      - title: Pantalla de selección de usuario
+        description: >-
+          Frontend. Dominio src/domains/session (types, api, hooks, ui). Tipos:
+          User = { id: string; name: string; lastname: string }. API: GET /api/users →
+          { items: User[] }; POST /api/session { user_id: string } → User (deja la cookie);
+          GET /api/session → User o 401; DELETE /api/session → 204. Página /login con un
+          combo (Select) de usuarios ("name lastname") y botón Entrar; al entrar va a
+          /rayado. Guardia: las rutas del layout consultan GET /api/session y si responde 401
+          mandan a /login; el callback onUnauthorized del cliente HTTP también manda a
+          /login. La cabecera del layout muestra el nombre del usuario actual y un botón
+          "Cambiar usuario" que llama a DELETE /api/session y va a /login. Verificable:
+          pruebas de componente con las respuestas simuladas (lista, entrar, guardia y
+          cambiar usuario).
+
+  - name: Catálogos
+    description: >-
+      Catálogos compartidos por ambos usuarios: bancos, servicios y tipos de movimiento, con
+      alta, edición, baja (bloqueada si están en uso) y sus pantallas.
+    tasks:
+      - title: API de bancos
+        description: >-
+          Backend. Feature internal/features/banks con contrato
+          api/features/banks.openapi.yaml. Bank = {"id": uuid, "name": string}.
+          GET /api/banks → 200 {"items": Bank[]} por name. POST /api/banks {"name"} → 201
+          Bank. PUT /api/banks/{id} {"name"} → 200 Bank. DELETE /api/banks/{id} → 204.
+          name obligatorio, sin espacios al inicio ni al final (trim); vacío → 400 invalid
+          con details {"field":"name"}; repetido → 409 conflict "Ya existe un banco con ese
+          nombre"; id inexistente → 404. Borrar un banco que usa alguna cuenta (accounts) o
+          TDC (credit_cards) → 409 conflict "El banco está en uso". Rutas protegidas por el
+          middleware de usuario. Verificable: pruebas de integración de cada ruta y caso.
+      - title: API de servicios
+        description: >-
+          Backend. Feature internal/features/services con contrato
+          api/features/services.openapi.yaml. Service = {"id": uuid, "name": string}.
+          GET /api/services → 200 {"items": Service[]} por name. POST /api/services {"name"}
+          → 201 Service. PUT /api/services/{id} {"name"} → 200 Service. DELETE
+          /api/services/{id} → 204. Mismas validaciones que bancos (trim, vacío 400 con
+          field name, repetido 409, inexistente 404). Borrar un servicio que usa algún
+          movimiento (account_movements o credit_card_movements) → 409 "El servicio está en
+          uso". Verificable: pruebas de integración de cada ruta y caso.
+      - title: API de tipos de movimiento
+        description: >-
+          Backend. Feature internal/features/movementtypes con contrato
+          api/features/movement-types.openapi.yaml. MovementType = {"id": uuid, "name":
+          string, "applies_to": "account"|"credit_card", "direction": "income"|"expense",
+          "is_credit_card_payment": boolean}. GET /api/movement-types?applies_to=account|credit_card
+          (filtro opcional) → 200 {"items": MovementType[]} por name. POST
+          /api/movement-types {"name","applies_to","direction"} → 201 con
+          is_credit_card_payment false. PUT /api/movement-types/{id}
+          {"name","applies_to","direction"} → 200. DELETE /api/movement-types/{id} → 204.
+          Validaciones: name con trim y obligatorio, único (409); applies_to y direction con
+          sus valores (400 con field). En los tipos con is_credit_card_payment true solo se
+          puede cambiar name (otro cambio → 409) y no se pueden borrar (409). Si el tipo ya
+          tiene movimientos, cambiar applies_to o direction → 409 "El tipo ya tiene
+          movimientos", y borrarlo → 409 "El tipo está en uso". Verificable: pruebas de
+          integración de cada ruta y caso.
+      - title: Pantalla de bancos
+        description: >-
+          Frontend. Dominio src/domains/banks en /catalogos/bancos. Bank = { id: string;
+          name: string }. API: GET /api/banks → { items: Bank[] }; POST /api/banks { name }
+          → Bank; PUT /api/banks/{id} { name } → Bank; DELETE /api/banks/{id} → 204. Tabla
+          con los bancos, botón Agregar y acciones Editar y Borrar por fila; formulario en
+          Dialog con react-hook-form + zod (name obligatorio); borrar pide confirmación. Los
+          errores 409 y 400 del backend se muestran con su message (inline o Toast).
+          Invalida la consulta tras cada cambio. Verificable: pruebas de componente con
+          respuestas simuladas (listar, crear, editar, borrar y error 409).
+      - title: Pantalla de servicios
+        description: >-
+          Frontend. Dominio src/domains/services en /catalogos/servicios. Service = { id:
+          string; name: string }. API: GET /api/services → { items: Service[] }; POST
+          /api/services { name } → Service; PUT /api/services/{id} { name } → Service;
+          DELETE /api/services/{id} → 204. Misma pantalla que bancos: tabla, Agregar, Editar,
+          Borrar con confirmación, formulario con zod y errores del backend visibles.
+          Verificable: pruebas de componente con respuestas simuladas (listar, crear,
+          editar, borrar y error 409).
+      - title: Pantalla de tipos de movimiento
+        description: >-
+          Frontend. Dominio src/domains/movementTypes en /catalogos/tipos-de-movimiento.
+          MovementType = { id: string; name: string; applies_to: "account" | "credit_card";
+          direction: "income" | "expense"; is_credit_card_payment: boolean }. API: GET
+          /api/movement-types?applies_to= → { items: MovementType[] }; POST
+          /api/movement-types { name, applies_to, direction } → MovementType; PUT
+          /api/movement-types/{id} { name, applies_to, direction } → MovementType; DELETE
+          /api/movement-types/{id} → 204. Tabla con nombre, "Aplica a" (Cuenta / TDC),
+          "Dirección" (Ingreso / Egreso) y filtro por Aplica a. Formulario con name, applies_to
+          y direction. Los tipos con is_credit_card_payment muestran una marca "Pago a TDC",
+          solo permiten editar el nombre y no muestran Borrar. Errores del backend visibles.
+          Verificable: pruebas de componente con respuestas simuladas.
+
+  - name: Cuentas y TDC
+    description: >-
+      Cuentas bancarias de cada usuario (todos ven todas) con su saldo calculado, la Caja
+      física (compartida, creada en la carga inicial) y las TDC de cada usuario.
+    tasks:
+      - title: API de cuentas
+        description: >-
+          Backend. Feature internal/features/accounts con contrato
+          api/features/accounts.openapi.yaml. Account = {"id": uuid, "account_type":
+          "bank"|"cash", "user_id": uuid|null, "user_name": string|null, "bank_id":
+          uuid|null, "bank_name": string|null, "account_number": string|null, "balance":
+          string}. balance = SUM(account_movements.amount) de la cuenta como texto decimal
+          con 2 decimales ("0.00" sin movimientos). GET /api/accounts → 200 {"items":
+          Account[]}: primero la Caja física y luego las bancarias por user_name, bank_name.
+          POST /api/accounts {"bank_id","account_number"} → 201 Account bancaria con user_id
+          = usuario actual (no se pueden crear cuentas cash). PUT /api/accounts/{id}
+          {"bank_id","account_number"} → 200 (user_id no cambia; la Caja física no se edita:
+          409). DELETE /api/accounts/{id} → 204; la Caja física no se borra (409) y una
+          cuenta con movimientos o con conciliaciones (balance_checks) tampoco (409 "La
+          cuenta tiene movimientos"). Validaciones: bank_id existente (si no, 400 con field
+          bank_id), account_number obligatorio con trim. Verificable: pruebas de integración
+          de cada ruta y caso, incluido el saldo.
+      - title: API de TDC
+        description: >-
+          Backend. Feature internal/features/creditcards con contrato
+          api/features/credit-cards.openapi.yaml. CreditCard = {"id": uuid, "user_id": uuid,
+          "user_name": string, "bank_id": uuid, "bank_name": string, "name": string}.
+          GET /api/credit-cards → 200 {"items": CreditCard[]} de ambos usuarios por
+          user_name, name. POST /api/credit-cards {"bank_id","name"} → 201 con user_id =
+          usuario actual. PUT /api/credit-cards/{id} {"bank_id","name"} → 200 (user_id no
+          cambia). DELETE /api/credit-cards/{id} → 204; si la TDC tiene movimientos
+          (credit_card_movements) o pagos desde una cuenta (account_movements.credit_card_id)
+          → 409 "La TDC tiene movimientos". Validaciones: bank_id existente (400 con field),
+          name obligatorio con trim. Verificable: pruebas de integración de cada ruta y caso.
+      - title: Pantalla de cuentas
+        description: >-
+          Frontend. Dominio src/domains/accounts en /cuentas. Account = { id: string;
+          account_type: "bank" | "cash"; user_id: string | null; user_name: string | null;
+          bank_id: string | null; bank_name: string | null; account_number: string | null;
+          balance: string }. API: GET /api/accounts → { items: Account[] }; POST
+          /api/accounts { bank_id, account_number } → Account; PUT /api/accounts/{id}
+          { bank_id, account_number } → Account; DELETE /api/accounts/{id} → 204; bancos de
+          GET /api/banks → { items: { id: string; name: string }[] }. Lista con la Caja física
+          primero ("Caja física", sin banco ni dueño) y las bancarias con banco, número,
+          dueño y saldo (formatMoney, rojo si es negativo). Agregar y Editar con formulario
+          (banco en Select y número de cuenta, zod) y Borrar con confirmación, solo en las
+          bancarias. Clic en una cuenta abre /cuentas/:id. Errores del backend visibles.
+          Verificable: pruebas de componente con respuestas simuladas.
+      - title: Pantalla de TDC
+        description: >-
+          Frontend. Dominio src/domains/creditCards en /tdc. CreditCard = { id: string;
+          user_id: string; user_name: string; bank_id: string; bank_name: string; name:
+          string }. API: GET /api/credit-cards → { items: CreditCard[] }; POST
+          /api/credit-cards { bank_id, name } → CreditCard; PUT /api/credit-cards/{id}
+          { bank_id, name } → CreditCard; DELETE /api/credit-cards/{id} → 204; bancos de GET
+          /api/banks. Lista con nombre, banco y dueño; Agregar, Editar (banco y nombre, zod)
+          y Borrar con confirmación. Clic en una TDC abre /tdc/:id. Errores del backend
+          visibles. Verificable: pruebas de componente con respuestas simuladas.
+
+  - name: Movimientos de cuenta y Caja física
+    description: >-
+      Captura, corrección y baja de movimientos de las cuentas bancarias y de la Caja física,
+      con el pago a TDC en cadena: un egreso de tipo pago a TDC crea, corrige o borra el pago
+      en la TDC destinataria en la misma transacción.
+    tasks:
+      - title: API para listar movimientos de una cuenta
+        description: >-
+          Backend. Feature internal/features/accountmovements, contrato
+          api/features/account-movements.openapi.yaml. AccountMovement = {"id": uuid,
+          "account_id": uuid, "amount": string, "occurred_at": "YYYY-MM-DD",
+          "movement_type_id": uuid|null, "movement_type_name": string|null, "service_id":
+          uuid|null, "service_name": string|null, "description": string|null,
+          "credit_card_id": uuid|null, "credit_card_name": string|null, "created_by": uuid,
+          "created_by_name": string}. GET /api/accounts/{id}/movements?month=YYYY-MM → 200
+          {"items": AccountMovement[], "balance": string} con los movimientos de la cuenta
+          cuyo occurred_at cae en ese mes, ordenados por occurred_at y luego por id; balance
+          es el saldo total de la cuenta (todos sus movimientos). month obligatorio con
+          formato YYYY-MM (400 con field month); cuenta inexistente 404. Verificable: pruebas
+          de integración.
+      - title: API para crear un movimiento de cuenta
+        description: >-
+          Backend. POST /api/accounts/{id}/movements con {"amount": string,
+          "occurred_at": "YYYY-MM-DD", "movement_type_id": uuid|null, "service_id":
+          uuid|null, "description": string|null, "credit_card_id": uuid|null} → 201
+          AccountMovement (forma de la tarea de listar). created_by = usuario actual. amount
+          decimal con hasta 2 decimales y distinto de 0. Cuenta bancaria: movement_type_id
+          obligatorio y con applies_to 'account'; signo de amount acorde a direction (income
+          > 0, expense < 0); credit_card_id obligatorio si el tipo tiene
+          is_credit_card_payment y prohibido en otro caso; service_id opcional. Caja física:
+          movement_type_id, service_id y credit_card_id deben ir nulos y description es
+          obligatoria; amount con cualquier signo. Cada violación → 400 invalid con
+          details {"field": ...} y mensaje en español; ids inexistentes → 400 con su field.
+          Si es pago a TDC, en la misma transacción se inserta en credit_card_movements el
+          pago en esa TDC: amount = -amount, el mismo occurred_at y created_by,
+          movement_type_id = el tipo con applies_to 'credit_card' e is_credit_card_payment
+          true, description igual, y account_movement_id = id del movimiento creado.
+          Verificable: pruebas de integración de cada validación y del pago en cadena.
+      - title: API para corregir un movimiento de cuenta
+        description: >-
+          Backend. PUT /api/account-movements/{id} con el mismo cuerpo que crear → 200
+          AccountMovement. account_id no cambia; mismas validaciones que crear según el tipo
+          de la cuenta. En la misma transacción, con el pago ligado en credit_card_movements
+          (account_movement_id = id): si sigue siendo pago a TDC, lo actualiza (amount =
+          -amount, occurred_at, credit_card_id, description); si deja de ser pago, lo borra;
+          si pasa a ser pago, lo crea como en crear. Inexistente → 404. Verificable: pruebas
+          de integración de los tres casos del pago ligado.
+      - title: API para borrar un movimiento de cuenta
+        description: >-
+          Backend. DELETE /api/account-movements/{id} → 204; el pago ligado en
+          credit_card_movements se borra por la cascada de la FK. Inexistente → 404.
+          Verificable: prueba de integración que borra un pago a TDC y comprueba que su pago
+          ligado ya no existe.
+      - title: Pantalla de movimientos de una cuenta
+        description: >-
+          Frontend. Dominio src/domains/accountMovements en /cuentas/:id. Tipos:
+          AccountMovement = { id: string; account_id: string; amount: string; occurred_at:
+          string; movement_type_id: string | null; movement_type_name: string | null;
+          service_id: string | null; service_name: string | null; description: string |
+          null; credit_card_id: string | null; credit_card_name: string | null; created_by:
+          string; created_by_name: string }. API: GET /api/accounts/{id}/movements?month=YYYY-MM
+          → { items: AccountMovement[]; balance: string }; la cuenta sale de GET /api/accounts
+          (Account = { id; account_type: "bank" | "cash"; user_name; bank_name;
+          account_number; balance }). Cabecera con la cuenta ("Caja física" o banco, número y
+          dueño) y su saldo. MonthPicker (por defecto el mes actual en America/Mexico_City) y
+          tabla del mes: fecha, tipo o descripción, servicio, TDC destinataria, monto
+          (verde ingreso, rojo egreso) y quién lo capturó. Verificable: pruebas de componente
+          con respuestas simuladas (cuenta bancaria, Caja física y cambio de mes).
+      - title: Formulario de movimientos de cuenta
+        description: >-
+          Frontend. En /cuentas/:id: Agregar, Editar y Borrar movimientos. API: POST
+          /api/accounts/{id}/movements y PUT /api/account-movements/{id} con { amount:
+          string; occurred_at: string; movement_type_id: string | null; service_id: string |
+          null; description: string | null; credit_card_id: string | null } → AccountMovement;
+          DELETE /api/account-movements/{id} → 204. Catálogos: GET
+          /api/movement-types?applies_to=account → { items: { id; name; applies_to;
+          direction: "income" | "expense"; is_credit_card_payment: boolean }[] }, GET
+          /api/services → { items: { id; name }[] }, GET /api/credit-cards → { items: { id;
+          name; bank_name; user_name }[] }. Cuenta bancaria: fecha (hoy por defecto), tipo,
+          monto en positivo (el signo lo pone el formulario según direction del tipo),
+          servicio opcional, descripción opcional y, solo si el tipo es pago a TDC, la TDC
+          destinataria (obligatoria). Caja física: fecha, Ingreso o Egreso, monto y
+          descripción obligatoria, sin tipo, servicio ni TDC. Validación con zod; errores
+          400 del backend en su campo. Borrar pide confirmación (si es pago a TDC, avisa que
+          también se borra el pago en la tarjeta). Tras cada cambio invalida los movimientos
+          y las cuentas. Verificable: pruebas de componente con respuestas simuladas de cada
+          caso.
+
+  - name: Movimientos de TDC
+    description: >-
+      Captura de cargos y pagos de las TDC. Los pagos que nacen de un egreso de cuenta se ven
+      en la TDC pero solo se corrigen o borran desde la cuenta.
+    tasks:
+      - title: API para listar movimientos de una TDC
+        description: >-
+          Backend. Feature internal/features/creditcardmovements, contrato
+          api/features/credit-card-movements.openapi.yaml. CreditCardMovement = {"id": uuid,
+          "credit_card_id": uuid, "amount": string, "occurred_at": "YYYY-MM-DD",
+          "movement_type_id": uuid, "movement_type_name": string, "service_id": uuid|null,
+          "service_name": string|null, "description": string|null, "created_by": uuid,
+          "created_by_name": string, "account_movement_id": uuid|null}. GET
+          /api/credit-cards/{id}/movements?month=YYYY-MM → 200 {"items":
+          CreditCardMovement[], "charges_total": string, "payments_total": string}:
+          movimientos de la TDC con occurred_at en el mes, por occurred_at e id;
+          charges_total = suma de los cargos (amount < 0) en positivo y payments_total = suma
+          de los pagos (amount > 0), ambos con 2 decimales. Es también el desglose del rayado
+          al dar clic en una TDC. month obligatorio YYYY-MM (400); TDC inexistente 404.
+          Verificable: pruebas de integración.
+      - title: API para crear un movimiento de TDC
+        description: >-
+          Backend. POST /api/credit-cards/{id}/movements con {"amount": string,
+          "occurred_at": "YYYY-MM-DD", "movement_type_id": uuid, "service_id": uuid|null,
+          "description": string|null} → 201 CreditCardMovement con account_movement_id nulo
+          y created_by = usuario actual. Validaciones: amount decimal con hasta 2 decimales
+          y distinto de 0; movement_type_id obligatorio con applies_to 'credit_card'; signo
+          acorde a direction (income = pago > 0, expense = cargo < 0); service_id opcional y
+          existente. 400 invalid con field en cada caso. Verificable: pruebas de integración.
+      - title: API para corregir y borrar un movimiento de TDC
+        description: >-
+          Backend. PUT /api/credit-card-movements/{id} con el mismo cuerpo que crear → 200
+          CreditCardMovement (credit_card_id no cambia, mismas validaciones). DELETE
+          /api/credit-card-movements/{id} → 204. Si el movimiento tiene account_movement_id
+          (pago nacido de una cuenta), PUT y DELETE responden 409 conflict "Este pago se
+          corrige desde la cuenta". Inexistente → 404. Verificable: pruebas de integración,
+          incluido el 409.
+      - title: Pantalla de movimientos de una TDC
+        description: >-
+          Frontend. Dominio src/domains/creditCardMovements en /tdc/:id. CreditCardMovement
+          = { id: string; credit_card_id: string; amount: string; occurred_at: string;
+          movement_type_id: string; movement_type_name: string; service_id: string | null;
+          service_name: string | null; description: string | null; created_by: string;
+          created_by_name: string; account_movement_id: string | null }. API: GET
+          /api/credit-cards/{id}/movements?month=YYYY-MM → { items: CreditCardMovement[];
+          charges_total: string; payments_total: string }; la TDC sale de GET
+          /api/credit-cards ({ id; name; bank_name; user_name }). Cabecera con la TDC, banco y
+          dueño; MonthPicker (mes actual por defecto); totales del mes de cargos y pagos; tabla
+          con fecha, tipo, servicio, descripción, monto (rojo cargo, verde pago) y quién lo
+          capturó. Los movimientos con account_movement_id muestran "Pago desde cuenta" y no
+          tienen Editar ni Borrar. Verificable: pruebas de componente con respuestas
+          simuladas.
+      - title: Formulario de movimientos de TDC
+        description: >-
+          Frontend. En /tdc/:id: Agregar, Editar y Borrar (solo los que no tienen
+          account_movement_id). API: POST /api/credit-cards/{id}/movements y PUT
+          /api/credit-card-movements/{id} con { amount: string; occurred_at: string;
+          movement_type_id: string; service_id: string | null; description: string | null }
+          → CreditCardMovement; DELETE /api/credit-card-movements/{id} → 204. Catálogos: GET
+          /api/movement-types?applies_to=credit_card → { items: { id; name; direction:
+          "income" | "expense"; is_credit_card_payment: boolean }[] } y GET /api/services.
+          Campos: fecha (hoy por defecto), tipo, monto en positivo (el signo sale de
+          direction), servicio opcional y descripción opcional; zod; errores 400 en su
+          campo; Borrar con confirmación. Invalida la consulta tras cada cambio.
+          Verificable: pruebas de componente con respuestas simuladas.
+
+  - name: Rayado mensual
+    description: >-
+      El rayado del mes: ingresos y egresos de todas las cuentas bancarias y la Caja física
+      agrupados por día, con los totales del mes y el gasto total de cada TDC; al dar clic en
+      una TDC se ve el desglose de sus movimientos.
+    tasks:
+      - title: API del rayado mensual
+        description: >-
+          Backend. Feature internal/features/ledger, contrato api/features/ledger.openapi.yaml.
+          GET /api/ledger?month=YYYY-MM → 200 {"month": "YYYY-MM", "days": [{"date":
+          "YYYY-MM-DD", "movements": [{"id": uuid, "account_id": uuid, "account_type":
+          "bank"|"cash", "bank_name": string|null, "account_number": string|null,
+          "account_user_name": string|null, "amount": string, "movement_type_name":
+          string|null, "service_name": string|null, "description": string|null,
+          "credit_card_name": string|null, "created_by_name": string}], "income_total":
+          string, "expense_total": string}], "income_total": string, "expense_total":
+          string, "net_total": string, "credit_cards": [{"credit_card_id": uuid, "name":
+          string, "bank_name": string, "user_name": string, "charges_total": string}]}.
+          days: solo los días del mes con movimientos de account_movements (todas las
+          cuentas), en orden; income_total = suma de amount > 0 y expense_total = suma de
+          amount < 0 en positivo, por día y del mes; net_total = ingresos - egresos del mes
+          (con signo). credit_cards: todas las TDC con charges_total = suma en positivo de sus
+          cargos (amount < 0) del mes ("0.00" si no tiene). Montos con 2 decimales. month
+          obligatorio YYYY-MM (400). Verificable: pruebas de integración con movimientos en
+          varias cuentas, la Caja física y TDC.
+      - title: Pantalla del rayado mensual
+        description: >-
+          Frontend. Dominio src/domains/ledger en /rayado (pantalla de inicio). API: GET
+          /api/ledger?month=YYYY-MM → { month: string; days: { date: string; movements: {
+          id: string; account_id: string; account_type: "bank" | "cash"; bank_name: string |
+          null; account_number: string | null; account_user_name: string | null; amount:
+          string; movement_type_name: string | null; service_name: string | null;
+          description: string | null; credit_card_name: string | null; created_by_name:
+          string }[]; income_total: string; expense_total: string }[]; income_total: string;
+          expense_total: string; net_total: string; credit_cards: { credit_card_id: string;
+          name: string; bank_name: string; user_name: string; charges_total: string }[] }.
+          MonthPicker (mes actual por defecto). Resumen del mes: entradas, salidas y
+          diferencia. Por cada día: fecha y sus movimientos con cuenta ("Caja física" o
+          banco y dueño), tipo o descripción, monto (verde ingreso, rojo egreso) y quién lo
+          capturó, con subtotal del día. Bloque "Tarjetas" con el gasto total del mes de cada
+          TDC. Al dar clic en una TDC se abre un panel (Dialog) con su desglose del mes desde
+          GET /api/credit-cards/{id}/movements?month=YYYY-MM → { items: { id; amount;
+          occurred_at; movement_type_name; service_name; description; created_by_name;
+          account_movement_id }[]; charges_total; payments_total }. Responsive. Verificable:
+          pruebas de componente con respuestas simuladas (mes con datos, mes vacío y
+          desglose de TDC).
+
+  - name: Conciliación
+    description: >-
+      Comparar el saldo calculado de cada cuenta bancaria y de la Caja física con el saldo
+      real capturado a mano; la diferencia debe ser 0. Las TDC no se concilian.
+    tasks:
+      - title: API para capturar el saldo real
+        description: >-
+          Backend. Feature internal/features/reconciliation, contrato
+          api/features/reconciliation.openapi.yaml. POST /api/balance-checks con
+          {"account_id": uuid, "amount": string} → 201 {"id": uuid, "account_id": uuid,
+          "amount": string, "checked_at": ISO 8601, "created_by": uuid, "created_by_name":
+          string}; checked_at = ahora y created_by = usuario actual. amount decimal con hasta
+          2 decimales (puede ser 0 o negativo); account_id existente (400 con field).
+          Verificable: pruebas de integración.
+      - title: API de conciliación
+        description: >-
+          Backend. GET /api/reconciliation → 200 {"items": [{"account_id": uuid,
+          "account_type": "bank"|"cash", "bank_name": string|null, "account_number":
+          string|null, "user_name": string|null, "calculated_balance": string,
+          "real_balance": string|null, "checked_at": ISO 8601|null, "checked_by_name":
+          string|null, "difference": string|null}], "calculated_total": string, "real_total":
+          string, "difference_total": string}. Una fila por cuenta (Caja física primero):
+          calculated_balance = SUM(account_movements.amount); real_balance, checked_at y
+          checked_by_name del último balance_checks de la cuenta (mayor checked_at), nulos si
+          nunca se capturó; difference = real - calculado (nula sin saldo real). Totales:
+          calculated_total de todas las cuentas, real_total tomando 0 donde no hay saldo real
+          y difference_total = real_total - calculated_total. Montos con 2 decimales.
+          Verificable: pruebas de integración.
+      - title: Pantalla de conciliación
+        description: >-
+          Frontend. Dominio src/domains/reconciliation en /conciliacion. API: GET
+          /api/reconciliation → { items: { account_id: string; account_type: "bank" |
+          "cash"; bank_name: string | null; account_number: string | null; user_name: string
+          | null; calculated_balance: string; real_balance: string | null; checked_at: string
+          | null; checked_by_name: string | null; difference: string | null }[];
+          calculated_total: string; real_total: string; difference_total: string }; POST
+          /api/balance-checks { account_id: string; amount: string } → { id; account_id;
+          amount; checked_at; created_by; created_by_name }. Tabla con cuenta ("Caja física"
+          o banco, número y dueño), saldo calculado, saldo real con cuándo y quién lo
+          capturó, y diferencia: verde si es 0, roja si no. Cada fila tiene un campo para
+          capturar el saldo real y un botón Guardar. Fila de totales con la diferencia total
+          destacada. Tras guardar invalida la consulta. Verificable: pruebas de componente con
+          respuestas simuladas.
+
+  - name: Despliegue
+    description: >-
+      Dejar listas las imágenes y la guía para desplegar en la Raspberry Pi 5 (ARM64) con
+      Coolify y Cloudflare Tunnel en https://fms-brisa.saulantonio.com: backend y frontend
+      como dos apps de Coolify (cada Dockerfile usa solo archivos de su carpeta) y PostgreSQL
+      aparte. Solo el frontend se expone; nginx hace proxy de /api al backend. Toma como modelo
+      los archivos de despliegue de /home/saul/Proyectos/DotNet/FMS (Backend/ y Frontend/),
+      descritos en cada tarea.
+    tasks:
+      - title: Imagen del backend
+        description: >-
+          Backend. Reescribir backend/Dockerfile en dos etapas: compilar con golang en la
+          versión de go.mod sobre alpine, fijada (sin latest) y con FROM
+          --platform=$BUILDPLATFORM, compilación cruzada con ARG TARGETOS TARGETARCH,
+          CGO_ENABLED=0, -trimpath y -ldflags="-s -w" de ./cmd/fms-server; imagen final alpine
+          fijada, WORKDIR /app con el binario y solo config/config.prod.yaml, ENV APP_ENV=prod,
+          USER 65532:65532, EXPOSE del puerto de prod y ENTRYPOINT en forma de lista; sin RUN
+          en la etapa final. backend/.dockerignore al revés: excluir todo (*) y dejar pasar
+          go.mod, go.sum, cmd/, internal/ y config/config.prod.yaml, quitando *_test.go,
+          testdata y *.md. config.prod.yaml sin secretos: la cadena de la base vacía, que llega
+          por la variable de entorno que sobrescribe database.dsn según la carga actual de
+          configuración, y auth.cookie_secure true. Verificable: docker buildx build
+          --platform linux/arm64 construye la imagen y docker build local arranca con la
+          variable de la base.
+      - title: Imagen del frontend con nginx
+        description: >-
+          Frontend. frontend/Dockerfile: etapa node 24 alpine que instala pnpm fijado al
+          major del lockfile, pnpm install --frozen-lockfile y pnpm build; imagen final
+          nginx alpine fijada con dist/ en /usr/share/nginx/html, nginx.conf.template en
+          /etc/nginx/templates/default.conf.template y el script
+          docker-entrypoint.d/10-check-backend-url.sh (ejecutable). nginx.conf.template:
+          listen 80, resolver 127.0.0.11 valid=10s ipv6=off, location /api/ con set $backend
+          ${BACKEND_URL}; proxy_pass $backend; y cabeceras Host, X-Forwarded-Proto https,
+          X-Real-IP y X-Forwarded-For; location / con try_files $uri $uri/ /index.html. El
+          script falla al arrancar con un mensaje claro si BACKEND_URL falta, termina en "/",
+          no empieza con http:// o https:// o trae una ruta después del host. frontend/.dockerignore
+          con .git, node_modules, dist, logs y .env*. Verificable: la imagen construye para
+          linux/arm64 y, con BACKEND_URL apuntando al backend, /api responde a través de
+          nginx.
+      - title: Guía de despliegue
+        description: >-
+          Backend. DEPLOY.md en la raíz del repositorio con los pasos en Coolify: la base
+          PostgreSQL, la app del backend (carpeta backend/, variables de la cadena de la base
+          y del puerto, sin puerto público, health check a /readyz), la app del frontend
+          (carpeta frontend/, BACKEND_URL con el nombre interno del backend sin barra final,
+          dominio https://fms-brisa.saulantonio.com), Cloudflare Tunnel y la aplicación de
+          Cloudflare Access que protege el sitio. Verificable: la guía cubre cada variable que
+          leen las dos imágenes.

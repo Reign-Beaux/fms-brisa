@@ -1,0 +1,6 @@
+server:
+  port: 8091
+database:
+  dsn: postgres://user:password@localhost:5432/database?sslmode=disable
+log:
+  level: info
