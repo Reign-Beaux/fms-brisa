@@ -660,3 +660,150 @@ func TestAccountMovementsIntegration(t *testing.T) {
 		defer cleanup("DELETE FROM account_movements WHERE id=$1", item.ID)
 	}
 }
+
+func TestCreditCardMovementsIntegration(t *testing.T) {
+	ctx := context.Background()
+	a, e := New(ctx, devConfig(t))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer a.Close()
+	var user, pay uuid.UUID
+	if e = a.pool.QueryRow(ctx, "SELECT id FROM users LIMIT 1").Scan(&user); e != nil {
+		t.Fatal(e)
+	}
+	if e = a.pool.QueryRow(ctx, "SELECT id FROM movement_types WHERE applies_to='account' AND is_credit_card_payment").Scan(&pay); e != nil {
+		t.Fatal(e)
+	}
+	bank, account, card, charge, income, accountType, svc := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, e := a.pool.Exec(ctx, q, args...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	cleanup := func(q string, args ...any) {
+		t.Helper()
+		if _, e := a.pool.Exec(ctx, q, args...); e != nil {
+			t.Error(e)
+		}
+	}
+	exec("INSERT INTO banks(id,name) VALUES($1,$2)", bank, "test "+bank.String())
+	defer cleanup("DELETE FROM banks WHERE id=$1", bank)
+	exec("INSERT INTO accounts(id,account_type,user_id,bank_id,account_number) VALUES($1,'bank',$2,$3,'test')", account, user, bank)
+	defer cleanup("DELETE FROM accounts WHERE id=$1", account)
+	exec("INSERT INTO credit_cards(id,user_id,bank_id,name) VALUES($1,$2,$3,'Test')", card, user, bank)
+	defer cleanup("DELETE FROM credit_cards WHERE id=$1", card)
+	exec("INSERT INTO movement_types(id,name,applies_to,direction) VALUES($1,$2,'credit_card','expense'),($3,$4,'credit_card','income'),($5,$6,'account','expense')", charge, "charge "+charge.String(), income, "income "+income.String(), accountType, "account "+accountType.String())
+	defer cleanup("DELETE FROM movement_types WHERE id IN ($1,$2,$3)", charge, income, accountType)
+	exec("INSERT INTO services(id,name) VALUES($1,$2)", svc, "test "+svc.String())
+	defer cleanup("DELETE FROM services WHERE id=$1", svc)
+	defer cleanup("DELETE FROM account_movements WHERE account_id=$1", account)
+	defer cleanup("DELETE FROM credit_card_movements WHERE credit_card_id=$1", card)
+	request := func(method, path, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.AddCookie(&http.Cookie{Name: rest.UserCookie, Value: user.String()})
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, r)
+		return w
+	}
+	check := func(w *httptest.ResponseRecorder, status int, part string) {
+		t.Helper()
+		if w.Code != status || !strings.Contains(w.Body.String(), part) {
+			t.Fatalf("want %d %s, got %d %s", status, part, w.Code, w.Body.String())
+		}
+	}
+	body := func(amount, day string, typ uuid.UUID, service string) string {
+		return `{"amount":"` + amount + `","occurred_at":"` + day + `","movement_type_id":"` + typ.String() + `","service_id":` + service + `,"description":"Prueba ñ 😀"}`
+	}
+	path := "/api/credit-cards/" + card.String() + "/movements"
+	entity := "/api/credit-card-movements/"
+	check(request("GET", path+"?month=2026-02", ""), 200, `"items":[]`)
+	for _, month := range []string{"", "2026-13", "2026-1", "2026-01-15"} {
+		check(request("GET", path+"?month="+month, ""), 400, `"field":"month"`)
+	}
+	check(request("GET", "/api/credit-cards/bad/movements?month=2026-01", ""), 404, "")
+	check(request("GET", "/api/credit-cards/"+uuid.NewString()+"/movements?month=2026-01", ""), 404, "")
+	check(request("POST", path, body("-1", "2026-01-01", accountType, "null")), 400, `"field":"movement_type_id"`)
+	check(request("POST", path, body("-1", "2026-01-01", uuid.New(), "null")), 400, `"field":"movement_type_id"`)
+	check(request("POST", path, body("-1", "2026-01-01", charge, `"`+uuid.NewString()+`"`)), 400, `"field":"service_id"`)
+	check(request("POST", path, body("1", "2026-01-01", charge, "null")), 400, `"field":"amount"`)
+	check(request("POST", "/api/credit-cards/"+uuid.NewString()+"/movements", body("-1", "2026-01-01", charge, "null")), 404, "")
+	w := request("POST", path, body("-150.50", "2026-01-31", charge, `"`+svc.String()+`"`))
+	check(w, 201, `"account_movement_id":null`)
+	check(w, 201, `"created_by":"`+user.String()+`"`)
+	var item struct {
+		ID string `json:"id"`
+	}
+	if e = json.Unmarshal(w.Body.Bytes(), &item); e != nil || item.ID == "" {
+		t.Fatal(e, w.Body)
+	}
+	check(request("POST", path, body("9", "2026-02-01", income, "null")), 201, "")
+	accountPath := "/api/accounts/" + account.String() + "/movements"
+	w = request("POST", accountPath, `{"amount":"-10","occurred_at":"2026-01-15","movement_type_id":"`+pay.String()+`","credit_card_id":"`+card.String()+`"}`)
+	check(w, 201, "")
+	var accountItem struct {
+		ID string `json:"id"`
+	}
+	if e = json.Unmarshal(w.Body.Bytes(), &accountItem); e != nil {
+		t.Fatal(e)
+	}
+	w = request("GET", path+"?month=2026-01", "")
+	check(w, 200, `"charges_total":"150.50"`)
+	check(w, 200, `"payments_total":"10.00"`)
+	check(w, 200, `"account_movement_id":"`+accountItem.ID+`"`)
+	var list struct {
+		Items []map[string]any `json:"items"`
+	}
+	if e = json.Unmarshal(w.Body.Bytes(), &list); e != nil || len(list.Items) != 2 || len(list.Items[0]) != 12 || list.Items[0]["occurred_at"] != "2026-01-15" || list.Items[1]["id"] != item.ID {
+		t.Fatalf("list %+v %v", list, e)
+	}
+	linked := list.Items[0]["id"].(string)
+	check(request("PUT", entity+linked, body("1", "2026-01-15", income, "null")), 409, "Este pago se corrige desde la cuenta")
+	check(request("DELETE", entity+linked, ""), 409, "Este pago se corrige desde la cuenta")
+	w = request("GET", path+"?month=2026-01", "")
+	check(w, 200, `"payments_total":"10.00"`)
+	check(request("PUT", entity+item.ID, body("2", "2026-01-30", income, "null")), 200, `"credit_card_id":"`+card.String()+`"`)
+	check(request("PUT", entity+item.ID, body("-1", "2026-01-01", income, "null")), 400, `"field":"amount"`)
+
+	for _, v := range []struct{ payload, field string }{
+		{body("-1", "2026-01-01", accountType, "null"), "movement_type_id"},
+		{body("-1", "2026-01-01", uuid.New(), "null"), "movement_type_id"},
+		{body("-1", "2026-01-01", charge, `"`+uuid.NewString()+`"`), "service_id"},
+		{body("0", "2026-01-01", charge, "null"), "amount"},
+		{body("-1", "2026-02-30", charge, "null"), "occurred_at"},
+	} {
+		check(request("PUT", entity+item.ID, v.payload), 400, `"field":"`+v.field+`"`)
+	}
+	check(request("DELETE", entity+item.ID, ""), 204, "")
+	check(request("DELETE", entity+item.ID, ""), 404, "")
+	check(request("PUT", entity+item.ID, body("1", "2026-01-01", income, "null")), 404, "")
+	check(request("GET", path+"?month=2026-03", ""), 200, `"charges_total":"0.00"`)
+	for _, bad := range []struct{ payload string }{
+		{body("-1", "2026-01-01", accountType, "null")},
+		{body("-1", "2026-01-01", uuid.New(), "null")},
+		{body("-1", "2026-01-01", charge, `"`+uuid.NewString()+`"`)},
+	} {
+		check(request("PUT", entity+linked, bad.payload), 409, "Este pago se corrige desde la cuenta")
+	}
+	first, second := uuid.New(), uuid.New()
+	if first.String() > second.String() {
+		first, second = second, first
+	}
+	exec("INSERT INTO credit_card_movements(id,credit_card_id,amount,occurred_at,movement_type_id,created_by) VALUES($1,$3,-1,'2026-12-31',$4,$5),($2,$3,-2,'2026-12-31',$4,$5)", second, first, card, charge, user)
+	check(request("POST", path, body("3", "2027-01-01", income, "null")), 201, "")
+	w = request("GET", path+"?month=2026-12", "")
+	list.Items = nil
+	if e = json.Unmarshal(w.Body.Bytes(), &list); e != nil || len(list.Items) != 2 || list.Items[0]["id"] != first.String() || list.Items[1]["id"] != second.String() {
+		t.Fatalf("december order: %+v %v", list, e)
+	}
+	check(w, 200, `"charges_total":"3.00"`)
+	w = request("GET", path+"?month=2027-01", "")
+	list.Items = nil
+	if e = json.Unmarshal(w.Body.Bytes(), &list); e != nil || len(list.Items) != 1 || list.Items[0]["occurred_at"] != "2027-01-01" {
+		t.Fatalf("january: %+v %v", list, e)
+	}
+	check(request("GET", path+"?month=2026-03", ""), 200, `"payments_total":"0.00"`)
+
+}

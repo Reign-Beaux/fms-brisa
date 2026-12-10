@@ -1,0 +1,7 @@
+@use '../../../app/styles/breakpoints' as bp;
+.header { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); @include bp.mobile { align-items: flex-start; flex-direction: column; } }
+.month { margin: var(--space-4) 0; }
+.actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.income { color: var(--color-income); }
+.expense { color: var(--color-expense); }
+.secondary { color: var(--color-text-muted); font-size: var(--font-size-sm); }
