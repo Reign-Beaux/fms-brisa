@@ -7,6 +7,7 @@ import (
 	"fms/internal/features/banks"
 	"fms/internal/features/creditcardmovements"
 	"fms/internal/features/creditcards"
+	"fms/internal/features/ledger"
 	"fms/internal/features/movementtypes"
 	"fms/internal/features/services"
 	"fms/internal/features/users"
@@ -48,7 +49,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	uf := users.New(store, cfg.Auth.CookieSecure)
 	uf.Register(m)
 	routes := append(f.Routes(), uf.Routes()...)
-	for _, feature := range []Feature{creditcardmovements.New(creditcardmovements.NewStore(p, q)), accountmovements.New(accountmovements.NewStore(p, q)), accounts.New(accounts.NewStore(q)), creditcards.New(creditcards.NewStore(q)), banks.New(banks.NewStore(q)), services.New(services.NewStore(q)), movementtypes.New(movementtypes.NewStore(q))} {
+	for _, feature := range []Feature{ledger.New(ledger.NewStore(q)), creditcardmovements.New(creditcardmovements.NewStore(p, q)), accountmovements.New(accountmovements.NewStore(p, q)), accounts.New(accounts.NewStore(q)), creditcards.New(creditcards.NewStore(q)), banks.New(banks.NewStore(q)), services.New(services.NewStore(q)), movementtypes.New(movementtypes.NewStore(q))} {
 		feature.Register(m)
 		routes = append(routes, feature.Routes()...)
 	}
