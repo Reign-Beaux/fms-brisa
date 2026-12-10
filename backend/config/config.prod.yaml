@@ -1,9 +1,8 @@
 server:
-  port: 8091 # override: SERVER_PORT
+  port: 8091 # override: SERVER_PORT or FMS_SERVER_PORT
 database:
-  dsn: changeme # override: DATABASE_DSN
+  dsn: "" # override: DATABASE_DSN or FMS_DATABASE_DSN
 log:
-  level: info # override: LOG_LEVEL
-
+  level: info # override: LOG_LEVEL or FMS_LOG_LEVEL
 auth:
-  cookie_secure: true # override: AUTH_COOKIE_SECURE
+  cookie_secure: true # override: AUTH_COOKIE_SECURE or FMS_AUTH_COOKIE_SECURE

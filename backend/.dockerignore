@@ -1,2 +1,11 @@
-config/config.dev.yaml
-bin/
+*
+!go.mod
+!go.sum
+!cmd/
+!cmd/**
+!internal/
+!internal/**
+!config/config.prod.yaml
+**/*_test.go
+**/testdata
+**/*.md
