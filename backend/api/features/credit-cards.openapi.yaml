@@ -1,0 +1,94 @@
+openapi: 3.0.3
+info:
+  title: CreditCards
+  version: 1.0.0
+paths:
+  /api/credit-cards:
+    get:
+      responses:
+        '200':
+          description: Ordered list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/CreditCard'}}
+        '401': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+    post:
+      requestBody: {$ref: '#/components/requestBodies/Input'}
+      responses:
+        '201': {$ref: '#/components/responses/Entity'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+  /api/credit-cards/{id}:
+    put:
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody: {$ref: '#/components/requestBodies/Input'}
+      responses:
+        '200': {$ref: '#/components/responses/Entity'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+    delete:
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Deleted}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+components:
+  requestBodies:
+    Input:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Input'}
+  responses:
+    Entity:
+      description: CreditCard
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/CreditCard'}
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Input:
+      type: object
+      required: [bank_id, name]
+      properties:
+        bank_id: {type: string, format: uuid}
+        name: {type: string}
+    CreditCard:
+      type: object
+      required: [id, user_id, user_name, bank_id, bank_name, name]
+      properties:
+        id: {type: string, format: uuid}
+        user_id: {type: string, format: uuid}
+        user_name: {type: string}
+        bank_id: {type: string, format: uuid}
+        bank_name: {type: string}
+        name: {type: string}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: {type: string}
+            message: {type: string}
+            details: {type: object, nullable: true, additionalProperties: true}

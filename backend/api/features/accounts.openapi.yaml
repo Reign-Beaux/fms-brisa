@@ -1,0 +1,96 @@
+openapi: 3.0.3
+info:
+  title: Accounts
+  version: 1.0.0
+paths:
+  /api/accounts:
+    get:
+      responses:
+        '200':
+          description: Ordered list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Account'}}
+        '401': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+    post:
+      requestBody: {$ref: '#/components/requestBodies/Input'}
+      responses:
+        '201': {$ref: '#/components/responses/Entity'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+  /api/accounts/{id}:
+    put:
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody: {$ref: '#/components/requestBodies/Input'}
+      responses:
+        '200': {$ref: '#/components/responses/Entity'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+    delete:
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Deleted}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+components:
+  requestBodies:
+    Input:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Input'}
+  responses:
+    Entity:
+      description: Account
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Account'}
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Input:
+      type: object
+      required: [bank_id, account_number]
+      properties:
+        bank_id: {type: string, format: uuid}
+        account_number: {type: string}
+    Account:
+      type: object
+      required: [id, account_type, user_id, user_name, bank_id, bank_name, account_number, balance]
+      properties:
+        id: {type: string, format: uuid}
+        account_type: {type: string, enum: [bank, cash]}
+        user_id: {type: string, format: uuid, nullable: true}
+        user_name: {type: string, nullable: true}
+        bank_id: {type: string, format: uuid, nullable: true}
+        bank_name: {type: string, nullable: true}
+        account_number: {type: string, nullable: true}
+        balance: {type: string}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: {type: string}
+            message: {type: string}
+            details: {type: object, nullable: true, additionalProperties: true}
