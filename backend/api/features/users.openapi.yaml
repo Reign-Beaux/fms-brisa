@@ -1,0 +1,87 @@
+openapi: 3.0.3
+info:
+  title: Users and session
+  version: 1.0.0
+paths:
+  /api/users:
+    get:
+      responses:
+        '200':
+          description: Users ordered by name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+        '500': {$ref: '#/components/responses/Error'}
+  /api/session:
+    get:
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '401': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Session created and cookie set
+          headers:
+            Set-Cookie: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+    delete:
+      responses:
+        '204':
+          description: Session cookie cleared
+          headers:
+            Set-Cookie: {schema: {type: string}}
+components:
+  responses:
+    Error:
+      description: Uniform error
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    User:
+      type: object
+      required: [id, name, lastname]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        lastname: {type: string}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: {type: string, enum: [invalid, not_found, unauthorized, internal]}
+            message: {type: string}
+            details:
+              type: object
+              nullable: true
+              additionalProperties: true

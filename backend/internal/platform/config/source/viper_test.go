@@ -15,12 +15,12 @@ func TestLoad(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("dev", "server:\n  port: 8091\ndatabase:\n  dsn: postgres://test%40host\nlog:\n  level: debug\n")
+	write("dev", "server:\n  port: 8091\ndatabase:\n  dsn: postgres://test%40host\nlog:\n  level: debug\nauth:\n  cookie_secure: true\n")
 	write("other", "server:\n  port: 9001\ndatabase:\n  dsn: other\n")
 	t.Setenv("ENV", "")
 	t.Setenv("APP_ENV", "")
 	c, err := Load(dir)
-	if err != nil || c.Server.Port != 8091 || c.Database.DSN != "postgres://test%40host" {
+	if err != nil || c.Server.Port != 8091 || c.Database.DSN != "postgres://test%40host" || !c.Auth.CookieSecure {
 		t.Fatalf("%+v %v", c, err)
 	}
 	t.Setenv("APP_ENV", "other")

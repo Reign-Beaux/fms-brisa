@@ -1,4 +1,12 @@
+/// <reference lib="dom" />
 import { expect, test } from '@playwright/test'
+
+test.beforeEach(async ({ page }) => {
+  const response = await page.request.get('/api/users')
+  const { items } = await response.json()
+  const session = await page.request.post('/api/session', { data: { user_id: items[0].id } })
+  expect(session.ok()).toBeTruthy()
+})
 
 test('tokens, navigation, focus and responsive menu', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -19,7 +27,8 @@ test('tokens, navigation, focus and responsive menu', async ({ page }) => {
   expect(styles[2]).toBe(styles[3])
   const nav = page.getByRole('navigation', { name: 'Menú principal' })
   await expect(nav).toBeVisible()
-  await expect(page.locator('header div')).toBeEmpty()
+  const current = await (await page.request.get('/api/session')).json()
+  await expect(page.locator('header')).toContainText(`${current.name} ${current.lastname}`)
   for (const label of ['Rayado', 'Cuentas', 'TDC', 'Bancos', 'Servicios', 'Tipos de movimiento', 'Conciliación']) {
     const link = nav.getByRole('link', { name: label, exact: true })
     await link.click()

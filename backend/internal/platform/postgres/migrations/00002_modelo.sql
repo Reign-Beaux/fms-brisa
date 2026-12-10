@@ -1,0 +1,40 @@
+-- +goose Up
+CREATE TABLE banks (id uuid NOT NULL, name text NOT NULL, CONSTRAINT pk_banks PRIMARY KEY (id), CONSTRAINT uq_banks_name UNIQUE (name));
+CREATE TABLE movement_types (id uuid NOT NULL, name text NOT NULL, applies_to text NOT NULL, direction text NOT NULL, is_credit_card_payment boolean NOT NULL DEFAULT false, CONSTRAINT pk_movement_types PRIMARY KEY (id), CONSTRAINT uq_movement_types_name UNIQUE (name), CONSTRAINT ck_movement_types_applies_to CHECK (applies_to IN ('account', 'credit_card')), CONSTRAINT ck_movement_types_direction CHECK (direction IN ('income', 'expense')), CONSTRAINT ck_movement_types_credit_card_payment_direction CHECK (NOT is_credit_card_payment OR (applies_to = 'account' AND direction = 'expense') OR (applies_to = 'credit_card' AND direction = 'income')));
+CREATE TABLE services (id uuid NOT NULL, name text NOT NULL, CONSTRAINT pk_services PRIMARY KEY (id), CONSTRAINT uq_services_name UNIQUE (name));
+CREATE TABLE users (id uuid NOT NULL, name text NOT NULL, lastname text NOT NULL, CONSTRAINT pk_users PRIMARY KEY (id));
+CREATE TABLE accounts (id uuid NOT NULL, account_type text NOT NULL, user_id uuid, bank_id uuid, account_number text, CONSTRAINT pk_accounts PRIMARY KEY (id), CONSTRAINT ck_accounts_account_type CHECK (account_type IN ('bank', 'cash')), CONSTRAINT ck_accounts_type_fields CHECK ((account_type = 'bank' AND user_id IS NOT NULL AND bank_id IS NOT NULL AND account_number IS NOT NULL) OR (account_type = 'cash' AND user_id IS NULL AND bank_id IS NULL AND account_number IS NULL)), CONSTRAINT fk_accounts_banks FOREIGN KEY (bank_id) REFERENCES banks (id), CONSTRAINT fk_accounts_users FOREIGN KEY (user_id) REFERENCES users (id));
+CREATE TABLE balance_checks (id uuid NOT NULL, account_id uuid NOT NULL, amount numeric(14,2) NOT NULL, checked_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL, CONSTRAINT pk_balance_checks PRIMARY KEY (id), CONSTRAINT fk_balance_checks_accounts FOREIGN KEY (account_id) REFERENCES accounts (id), CONSTRAINT fk_balance_checks_users FOREIGN KEY (created_by) REFERENCES users (id));
+CREATE TABLE credit_cards (id uuid NOT NULL, user_id uuid NOT NULL, bank_id uuid NOT NULL, name text NOT NULL, CONSTRAINT pk_credit_cards PRIMARY KEY (id), CONSTRAINT fk_credit_cards_banks FOREIGN KEY (bank_id) REFERENCES banks (id), CONSTRAINT fk_credit_cards_users FOREIGN KEY (user_id) REFERENCES users (id));
+CREATE TABLE account_movements (id uuid NOT NULL, account_id uuid NOT NULL, amount numeric(14,2) NOT NULL, occurred_at date NOT NULL, movement_type_id uuid, service_id uuid, description text, created_by uuid NOT NULL, credit_card_id uuid, CONSTRAINT pk_account_movements PRIMARY KEY (id), CONSTRAINT ck_account_movements_amount CHECK (amount <> 0), CONSTRAINT ck_account_movements_type_or_description CHECK (movement_type_id IS NOT NULL OR description IS NOT NULL), CONSTRAINT fk_account_movements_accounts FOREIGN KEY (account_id) REFERENCES accounts (id), CONSTRAINT fk_account_movements_credit_cards FOREIGN KEY (credit_card_id) REFERENCES credit_cards (id), CONSTRAINT fk_account_movements_movement_types FOREIGN KEY (movement_type_id) REFERENCES movement_types (id), CONSTRAINT fk_account_movements_services FOREIGN KEY (service_id) REFERENCES services (id), CONSTRAINT fk_account_movements_users FOREIGN KEY (created_by) REFERENCES users (id));
+CREATE TABLE credit_card_movements (id uuid NOT NULL, credit_card_id uuid NOT NULL, amount numeric(14,2) NOT NULL, occurred_at date NOT NULL, movement_type_id uuid NOT NULL, service_id uuid, description text, created_by uuid NOT NULL, account_movement_id uuid, CONSTRAINT pk_credit_card_movements PRIMARY KEY (id), CONSTRAINT uq_credit_card_movements_account_movement_id UNIQUE (account_movement_id), CONSTRAINT ck_credit_card_movements_amount CHECK (amount <> 0), CONSTRAINT fk_credit_card_movements_account_movements FOREIGN KEY (account_movement_id) REFERENCES account_movements (id) ON DELETE CASCADE, CONSTRAINT fk_credit_card_movements_credit_cards FOREIGN KEY (credit_card_id) REFERENCES credit_cards (id), CONSTRAINT fk_credit_card_movements_movement_types FOREIGN KEY (movement_type_id) REFERENCES movement_types (id), CONSTRAINT fk_credit_card_movements_services FOREIGN KEY (service_id) REFERENCES services (id), CONSTRAINT fk_credit_card_movements_users FOREIGN KEY (created_by) REFERENCES users (id));
+CREATE UNIQUE INDEX ix_uq_movement_types_credit_card_payment ON movement_types (applies_to) WHERE is_credit_card_payment;
+CREATE UNIQUE INDEX ix_uq_accounts_cash ON accounts (account_type) WHERE account_type = 'cash';
+CREATE INDEX ix_accounts_bank_id ON accounts (bank_id);
+CREATE INDEX ix_accounts_user_id ON accounts (user_id);
+CREATE INDEX ix_balance_checks_account_id ON balance_checks (account_id);
+CREATE INDEX ix_balance_checks_created_by ON balance_checks (created_by);
+CREATE INDEX ix_credit_cards_bank_id ON credit_cards (bank_id);
+CREATE INDEX ix_credit_cards_user_id ON credit_cards (user_id);
+CREATE INDEX ix_account_movements_account_id ON account_movements (account_id);
+CREATE INDEX ix_account_movements_created_by ON account_movements (created_by);
+CREATE INDEX ix_account_movements_credit_card_id ON account_movements (credit_card_id);
+CREATE INDEX ix_account_movements_movement_type_id ON account_movements (movement_type_id);
+CREATE INDEX ix_account_movements_occurred_at ON account_movements (occurred_at);
+CREATE INDEX ix_account_movements_service_id ON account_movements (service_id);
+CREATE INDEX ix_credit_card_movements_created_by ON credit_card_movements (created_by);
+CREATE INDEX ix_credit_card_movements_credit_card_id ON credit_card_movements (credit_card_id);
+CREATE INDEX ix_credit_card_movements_movement_type_id ON credit_card_movements (movement_type_id);
+CREATE INDEX ix_credit_card_movements_occurred_at ON credit_card_movements (occurred_at);
+CREATE INDEX ix_credit_card_movements_service_id ON credit_card_movements (service_id);
+
+-- +goose Down
+DROP TABLE credit_card_movements;
+DROP TABLE account_movements;
+DROP TABLE credit_cards;
+DROP TABLE balance_checks;
+DROP TABLE accounts;
+DROP TABLE users;
+DROP TABLE services;
+DROP TABLE movement_types;
+DROP TABLE banks;

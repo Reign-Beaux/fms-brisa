@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test'
 
+test.beforeEach(async ({ page }) => {
+  const response = await page.request.get('/api/users')
+  const { items } = await response.json()
+  const session = await page.request.post('/api/session', { data: { user_id: items[0].id } })
+  expect(session.ok()).toBeTruthy()
+})
+
 test('opens the cleaned app without console errors', async ({ page }) => {
   const errors: string[] = []
   page.on('console', message => {

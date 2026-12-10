@@ -12,6 +12,16 @@ describe('cliente HTTP', () => {
     expect(toApiError(responseError(502, '<html>'))).toMatchObject({ status: 502, code: 'http_502', details: null })
     expect(toApiError(responseError(400, { error: { code: 'x', message: 'x', details: [] } })).details).toBeNull()
   })
+  it.each([502, 503, 504])('muestra error de conexión para HTTP %i sin cuerpo de API', status => {
+    const message = 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.'
+    for (const body of ['<html>error</html>', null, { error: {} }]) {
+      expect(toApiError(responseError(status, body))).toMatchObject({ status, code: `http_${status}`, message })
+    }
+    expect(toApiError(responseError(status, { error: { code: 'upstream', message: 'Mensaje de API' } }))).toMatchObject({ status, code: 'upstream', message: 'Mensaje de API' })
+  })
+  it('conserva el mensaje genérico para otros errores HTTP sin cuerpo de API', () => {
+    expect(toApiError(responseError(500, 'error')).message).toBe('Ocurrió un error al comunicarse con el servidor.')
+  })
   it('normaliza errores de red y timeout', () => {
     for (const error of [new Error('offline'), new AxiosError('timeout', 'ECONNABORTED')]) expect(toApiError(error)).toMatchObject({ status: 0, code: 'network', message: expect.stringContaining('conectar') })
   })

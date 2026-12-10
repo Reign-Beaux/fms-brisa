@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fms/internal/features/users"
 	"fms/internal/platform/config"
 	"fms/internal/platform/health"
 	"fms/internal/platform/postgres"
@@ -33,9 +34,18 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		return nil, err
 	}
 	m := http.NewServeMux()
-	f := health.New(sqlcgen.New(p))
+	q := sqlcgen.New(p)
+	f := health.New(q)
 	f.Register(m)
-	return &App{p, m, rest.Logging(m), f.Routes()}, nil
+	store := users.NewStore(q)
+	uf := users.New(store, cfg.Auth.CookieSecure)
+	uf.Register(m)
+	routes := append(f.Routes(), uf.Routes()...)
+	public := map[string]bool{}
+	for _, route := range uf.Routes() {
+		public[route] = true
+	}
+	return &App{p, m, rest.Logging(rest.CurrentUser(store, public)(m)), routes}, nil
 }
 func (a *App) Handler() http.Handler { return a.handler }
 func (a *App) Mux() *http.ServeMux   { return a.mux }

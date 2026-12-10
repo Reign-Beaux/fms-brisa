@@ -3,3 +3,78 @@
 //   sqlc v1.31.1
 
 package sqlcgen
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type Account struct {
+	ID            pgtype.UUID
+	AccountType   string
+	UserID        pgtype.UUID
+	BankID        pgtype.UUID
+	AccountNumber pgtype.Text
+}
+
+type AccountMovement struct {
+	ID             pgtype.UUID
+	AccountID      pgtype.UUID
+	Amount         pgtype.Numeric
+	OccurredAt     pgtype.Date
+	MovementTypeID pgtype.UUID
+	ServiceID      pgtype.UUID
+	Description    pgtype.Text
+	CreatedBy      pgtype.UUID
+	CreditCardID   pgtype.UUID
+}
+
+type BalanceCheck struct {
+	ID        pgtype.UUID
+	AccountID pgtype.UUID
+	Amount    pgtype.Numeric
+	CheckedAt pgtype.Timestamptz
+	CreatedBy pgtype.UUID
+}
+
+type Bank struct {
+	ID   pgtype.UUID
+	Name string
+}
+
+type CreditCard struct {
+	ID     pgtype.UUID
+	UserID pgtype.UUID
+	BankID pgtype.UUID
+	Name   string
+}
+
+type CreditCardMovement struct {
+	ID                pgtype.UUID
+	CreditCardID      pgtype.UUID
+	Amount            pgtype.Numeric
+	OccurredAt        pgtype.Date
+	MovementTypeID    pgtype.UUID
+	ServiceID         pgtype.UUID
+	Description       pgtype.Text
+	CreatedBy         pgtype.UUID
+	AccountMovementID pgtype.UUID
+}
+
+type MovementType struct {
+	ID                  pgtype.UUID
+	Name                string
+	AppliesTo           string
+	Direction           string
+	IsCreditCardPayment bool
+}
+
+type Service struct {
+	ID   pgtype.UUID
+	Name string
+}
+
+type User struct {
+	ID       pgtype.UUID
+	Name     string
+	Lastname string
+}

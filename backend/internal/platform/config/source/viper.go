@@ -32,7 +32,7 @@ func Load(dir string) (config.Config, error) {
 			return c, fmt.Errorf("config %s: %w", key, err)
 		}
 	}
-	for _, key := range []string{"server.port", "database.dsn", "log.level"} {
+	for _, key := range []string{"server.port", "database.dsn", "log.level", "auth.cookie_secure"} {
 		if err := v.BindEnv(key, strings.ToUpper(strings.ReplaceAll(key, ".", "_")), "FMS_"+strings.ToUpper(strings.ReplaceAll(key, ".", "_"))); err != nil {
 			return c, err
 		}

@@ -4,3 +4,6 @@ database:
   dsn: changeme # override: DATABASE_DSN
 log:
   level: info # override: LOG_LEVEL
+
+auth:
+  cookie_secure: true # override: AUTH_COOKIE_SECURE

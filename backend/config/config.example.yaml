@@ -4,3 +4,6 @@ database:
   dsn: postgres://user:password@localhost:5432/database?sslmode=disable
 log:
   level: info
+
+auth:
+  cookie_secure: false

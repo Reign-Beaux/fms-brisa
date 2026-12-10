@@ -7,6 +7,7 @@ import (
 )
 
 type Config struct {
+	Auth     options.AuthSettings     `mapstructure:"auth"`
 	Server   options.ServerSettings   `mapstructure:"server"`
 	Database options.DatabaseSettings `mapstructure:"database"`
 	Log      options.LogSettings      `mapstructure:"log"`
