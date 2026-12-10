@@ -1,4 +1,5 @@
 import { BanksPage } from '../domains/banks'
+import { AccountMovementsPage } from '../domains/accountMovements'
 import { AccountsPage } from '../domains/accounts'
 import { CreditCardsPage } from '../domains/creditCards'
 import { ServicesPage } from '../domains/services'
@@ -15,8 +16,9 @@ export const routes: RouteObject[] = [
     { path: 'catalogos/servicios', element: <Page title="Servicios"><ServicesPage /></Page> },
     { path: 'catalogos/tipos-de-movimiento', element: <Page title="Tipos de movimiento"><MovementTypesPage /></Page> },
     { path: 'cuentas', element: <Page title="Cuentas"><AccountsPage /></Page> },
+    { path: 'cuentas/:id', element: <Page title="Detalle de cuenta"><AccountMovementsPage /></Page> },
     { path: 'tdc', element: <Page title="TDC"><CreditCardsPage /></Page> },
-    ...([['rayado', 'Rayado'], ['cuentas/:id', 'Detalle de cuenta'], ['tdc/:id', 'Detalle de TDC'], ['conciliacion', 'Conciliación'], ['*', 'Página no encontrada']] as const).map(([path, title]) => ({ path, element: <Page title={title} /> }))
+    ...([['rayado', 'Rayado'], ['tdc/:id', 'Detalle de TDC'], ['conciliacion', 'Conciliación'], ['*', 'Página no encontrada']] as const).map(([path, title]) => ({ path, element: <Page title={title} /> }))
   ] }
 ]
 export const router = createBrowserRouter(routes)
