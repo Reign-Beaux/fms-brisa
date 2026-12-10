@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"fms/internal/features/banks"
+	"fms/internal/features/movementtypes"
+	"fms/internal/features/services"
 	"fms/internal/features/users"
 	"fms/internal/platform/config"
 	"fms/internal/platform/health"
@@ -41,6 +44,10 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	uf := users.New(store, cfg.Auth.CookieSecure)
 	uf.Register(m)
 	routes := append(f.Routes(), uf.Routes()...)
+	for _, feature := range []Feature{banks.New(banks.NewStore(q)), services.New(services.NewStore(q)), movementtypes.New(movementtypes.NewStore(q))} {
+		feature.Register(m)
+		routes = append(routes, feature.Routes()...)
+	}
 	public := map[string]bool{}
 	for _, route := range uf.Routes() {
 		public[route] = true
