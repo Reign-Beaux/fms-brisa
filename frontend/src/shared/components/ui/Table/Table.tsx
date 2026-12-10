@@ -1,0 +1,4 @@
+import type { ReactNode } from 'react'
+import styles from './Table.module.scss'
+type Column<T> = { key: string; header: string; render: (row: T) => ReactNode; align?: 'left' | 'center' | 'right' }
+export function Table<T>({ columns, rows, rowKey, emptyMessage = 'Sin registros' }: { columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string | number; emptyMessage?: string }) { return <div className={styles.wrapper}><table className={styles.table}><thead><tr>{columns.map(column => <th key={column.key} className={column.align ? styles[column.align] : undefined}>{column.header}</th>)}</tr></thead><tbody>{rows.length ? rows.map(row => <tr key={rowKey(row)}>{columns.map(column => <td key={column.key} data-label={column.header} className={column.align ? styles[column.align] : undefined}>{column.render(row)}</td>)}</tr>) : <tr><td colSpan={columns.length}>{emptyMessage}</td></tr>}</tbody></table></div> }

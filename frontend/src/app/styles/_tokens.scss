@@ -1,0 +1,11 @@
+:root {
+  --color-bg: #f5f6f8; --color-surface: #fff; --color-text: #202634; --color-text-muted: #596579;
+  --color-border: #c8ced8; --color-primary: #2458a5; --color-primary-contrast: #fff; --color-danger: #b42318;
+  --color-income: #167a45; --color-expense: #b42318; --color-focus: #1769e0;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-7: 28px; --space-8: 32px;
+  --radius-sm: 4px; --radius-md: 8px; --radius-lg: 12px;
+  --font-family: system-ui, -apple-system, sans-serif; --font-size-sm: 0.875rem; --font-size-md: 1rem; --font-size-lg: 1.25rem; --font-size-xl: 1.5rem;
+  --font-weight-regular: 400; --font-weight-bold: 700; --line-height: 1.5;
+  --shadow-sm: 0 1px 3px #0002; --shadow-md: 0 4px 12px #0003;
+  --z-header: 10; --z-menu: 20; --z-modal: 30; --z-toast: 40;
+}

@@ -1,0 +1,2 @@
+.dialog { width: min(32rem, calc(100% - 2rem)); border: 0; border-radius: var(--radius-lg); padding: var(--space-6); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-md); z-index: var(--z-modal); }
+.dialog::backdrop { background: #0008; }
