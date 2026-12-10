@@ -8,3 +8,9 @@ export function formatDate(value: string): string {
 }
 export function today(now: Date = new Date()): string { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now) }
 export function currentMonth(now: Date = new Date()): string { return today(now).slice(0, 7) }
+
+export function formatDateTime(value: string): string {
+  const date = new Date(value)
+  if (typeof value !== 'string' || !value.trim() || Number.isNaN(date.getTime())) throw new Error(`Fecha inválida: ${String(value)}`)
+  return new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Mexico_City' }).format(date)
+}

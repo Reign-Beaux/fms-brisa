@@ -1,0 +1,69 @@
+openapi: 3.0.3
+info:
+  title: Conciliación
+  version: 1.0.0
+paths:
+  /api/balance-checks:
+    post:
+      summary: Capturar saldo real
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id, amount]
+              properties:
+                account_id: {type: string, format: uuid}
+                amount: {type: string, pattern: '^-?\d{1,12}(\.\d{1,2})?$'}
+      responses:
+        '201':
+          description: Captura creada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, account_id, amount, checked_at, created_by, created_by_name]
+                properties:
+                  id: {type: string, format: uuid}
+                  account_id: {type: string, format: uuid}
+                  amount: {type: string}
+                  checked_at: {type: string, format: date-time}
+                  created_by: {type: string, format: uuid}
+                  created_by_name: {type: string}
+        '400': {description: Datos inválidos}
+        '401': {description: Selecciona un usuario}
+        '500': {description: Error interno}
+  /api/reconciliation:
+    get:
+      summary: Consultar conciliación de cuentas
+      responses:
+        '200':
+          description: Saldos y totales
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, calculated_total, real_total, difference_total]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [account_id, account_type, bank_name, account_number, user_name, calculated_balance, real_balance, checked_at, checked_by_name, difference]
+                      properties:
+                        account_id: {type: string, format: uuid}
+                        account_type: {type: string, enum: [bank, cash]}
+                        bank_name: {type: string, nullable: true}
+                        account_number: {type: string, nullable: true}
+                        user_name: {type: string, nullable: true}
+                        calculated_balance: {type: string}
+                        real_balance: {type: string, nullable: true}
+                        checked_at: {type: string, format: date-time, nullable: true}
+                        checked_by_name: {type: string, nullable: true}
+                        difference: {type: string, nullable: true}
+                  calculated_total: {type: string}
+                  real_total: {type: string}
+                  difference_total: {type: string}
+        '401': {description: Selecciona un usuario}
+        '500': {description: Error interno}
